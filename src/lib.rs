@@ -8,24 +8,46 @@
 extern crate alloc;
 
 pub mod allocator;
+pub mod framebuffer;
 pub mod gdt;
 pub mod interrupts;
 pub mod memory;
 pub mod serial;
 pub mod task;
-pub mod vga_buffer;
 
+use bootloader_api::config::{BootloaderConfig, Mapping};
 #[cfg(test)]
-use bootloader::{BootInfo, entry_point};
+use bootloader_api::{BootInfo, entry_point};
 use core::panic::PanicInfo;
 use x86_64::instructions::port::Port;
 
-#[cfg(test)]
-entry_point!(test_kernel_main);
+/// Compile-time bootloader configuration. `entry_point!` serializes this into
+/// a `.bootloader-config` section of the kernel ELF, where the bootloader reads
+/// it. Every kernel and test binary must pass it to `entry_point!`.
+pub const BOOTLOADER_CONFIG: BootloaderConfig = {
+    let mut config = BootloaderConfig::new_default();
+    // Replaces 0.9's `map_physical_memory` cargo feature: map all of physical
+    // memory at an offset the bootloader picks, reported in
+    // `BootInfo::physical_memory_offset`.
+    config.mappings.physical_memory = Some(Mapping::Dynamic);
+    // Keep everything the bootloader places dynamically (physical memory map,
+    // boot info, framebuffer, kernel stack) in the higher half, so it can never
+    // collide with the fixed lower-half addresses the kernel picks itself, such
+    // as the heap at `allocator::HEAP_START`.
+    config.mappings.dynamic_range_start = Some(0xffff_8000_0000_0000);
+    // 0.11 defaults to an 80 KiB kernel stack.
+    config.kernel_stack_size = 100 * 1024;
+    config
+};
 
 #[cfg(test)]
-#[unsafe(no_mangle)]
-fn test_kernel_main(_boot_info: &'static BootInfo) -> ! {
+entry_point!(test_kernel_main, config = &BOOTLOADER_CONFIG);
+
+#[cfg(test)]
+fn test_kernel_main(boot_info: &'static mut BootInfo) -> ! {
+    if let Some(framebuffer) = boot_info.framebuffer.take() {
+        framebuffer::init(framebuffer);
+    }
     init();
     test_main();
     hlt_loop()
@@ -34,7 +56,16 @@ fn test_kernel_main(_boot_info: &'static BootInfo) -> ! {
 pub fn init() {
     gdt::init();
     interrupts::init_idt();
-    unsafe { interrupts::PICS.lock().initialize() };
+    unsafe {
+        let mut pics = interrupts::PICS.lock();
+        pics.initialize();
+        // `initialize` restores whatever masks the firmware left behind. Legacy
+        // BIOS leaves IRQs unmasked, but UEFI firmware (OVMF) masks them all, so
+        // under 0.11's UEFI boot no timer or keyboard interrupts would arrive.
+        // Unmask exactly the lines we have handlers for: IRQ0 (timer), IRQ1
+        // (keyboard), and IRQ2 (cascade to the secondary PIC).
+        pics.write_masks(0b1111_1000, 0b1111_1111);
+    }
     x86_64::instructions::interrupts::enable();
 }
 

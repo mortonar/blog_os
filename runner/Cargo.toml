@@ -1,0 +1,12 @@
+[package]
+name = "runner"
+version = "0.1.0"
+edition = "2024"
+description = "Host-side tool that wraps a blog_os kernel ELF in a bootable disk image and runs it in QEMU"
+
+# Keep the runner out of the kernel's (bare-metal) build; it is its own workspace.
+[workspace]
+
+[dependencies]
+bootloader = "0.11.17"
+ovmf-prebuilt = "0.2.9"
