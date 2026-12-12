@@ -1,21 +1,11 @@
 [build]
-target = "x86_64-blog_os.json"
+# A built-in bare-metal target: no custom JSON target spec and no `build-std`
+# needed. It disables SSE/the red zone and produces a static PIE, which the
+# 0.11 bootloader relocates when it loads the kernel.
+target = "x86_64-unknown-none"
 
-[target.'cfg(target_os = "none")']
-runner = "bootimage runner"
-
-[unstable]
-json-target-spec = true
-build-std-features = ["compiler-builtins-mem"]
-build-std = ["core", "compiler_builtins", "alloc"]
-
-# *WARNING*
-# Building freestanding binary is not recommended since executable expects things like stack init before _start.
-[target.'cfg(target_os = "linux")']
-rustflags = ["-C", "link-arg=-nostartfiles"]
-
-[target.'cfg(target_os = "windows")']
-rustflags = ["-C", "link-args=/ENTRY:_start /SUBSYSTEM:console"]
-
-[target.'cfg(target_os = "macos")']
-rustflags = ["-C", "link-args=-e __start -static -nostartfiles"]
+[target.x86_64-unknown-none]
+# `cargo run` / `cargo test` hand the kernel ELF to the host-side runner crate,
+# which wraps it in a BIOS (or UEFI) disk image and boots it in QEMU.
+# `--target host-tuple` overrides `build.target` above for the nested build.
+runner = ["cargo", "run", "--quiet", "--release", "--manifest-path", "runner/Cargo.toml", "--target", "host-tuple", "--"]

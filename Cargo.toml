@@ -4,22 +4,17 @@ version = "0.1.0"
 edition = "2024"
 authors = ["Alex Morton <mortonar01@gmail.com>"]
 
-[package.metadata.bootimage]
-test-args = [
-    # I/O mapped device - writing to it causes QEMU to exit with the value written
-    "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-    # Redirect serial output to stdout
-    "-serial", "stdio", "-display", "none"
-]
-# QEMU maps our exit code (0x10 on success) with: (0x10 << 1) | 1 = 33
-test-success-exit-code = 33
-test-timeout = 300
-
 [dependencies]
-bootloader = { version = "0.9", features = ["map_physical_memory"]}
-volatile = "0.2.6"
+# 0.11 splits the bootloader in two: the kernel only depends on the small
+# `bootloader_api` crate (entry point macro, BootInfo, config); the disk-image
+# builder lives in the host-side `runner/` crate.
+bootloader_api = "0.11.17"
+# Bitmap font for rendering text onto the pixel framebuffer.
+noto-sans-mono-bitmap = { version = "0.3.1", default-features = false, features = ["regular", "size_16", "unicode-basic-latin", "unicode-specials"] }
 spin = "0.5.2"
-x86_64 = "0.14.2"
+# The "step_trait" part of the default "nightly" feature no longer compiles on
+# current nightly (core::iter::Step gained required methods), so pick features.
+x86_64 = { version = "0.14.2", default-features = false, features = ["instructions", "const_fn", "abi_x86_interrupt"] }
 uart_16550 = "0.2.0"
 pic8259 = "0.10.1"
 pc-keyboard = "0.7.0"
@@ -42,6 +37,10 @@ default-features = false
 version = "0.3.4"
 default-features = false
 features = ["alloc"]
+
+[dev-dependencies]
+# used by tests/stack_overflow.rs to defeat tail-call optimization
+volatile = "0.2.6"
 
 [[bin]]
 name = "blog_os"

@@ -4,6 +4,7 @@
 
 use blog_os::serial_print;
 use blog_os::{QemuExitCode, exit_qemu, serial_println};
+use bootloader_api::{BootInfo, entry_point};
 use core::panic::PanicInfo;
 use lazy_static::lazy_static;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
@@ -25,8 +26,12 @@ pub fn init_test_idt() {
     TEST_IDT.load();
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+// Bootloader 0.11 jumps to the ELF entry point with a `&'static mut BootInfo`
+// argument and reads its config from the ELF, so even tests that don't need
+// boot info go through `entry_point!` instead of a raw `_start`.
+entry_point!(main, config = &blog_os::BOOTLOADER_CONFIG);
+
+fn main(_boot_info: &'static mut BootInfo) -> ! {
     serial_print!("stack_overflow::stack_overflow...\t");
 
     blog_os::gdt::init();

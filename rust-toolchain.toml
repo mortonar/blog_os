@@ -1,0 +1,7 @@
+[toolchain]
+channel = "nightly"
+# rust-src and llvm-tools are needed by the `bootloader` crate's build script,
+# which compiles the BIOS/UEFI boot stages from source when building the runner.
+components = ["rust-src", "llvm-tools-preview", "rustfmt", "clippy"]
+# Prebuilt core/alloc for the bare-metal kernel target, so `build-std` isn't needed.
+targets = ["x86_64-unknown-none"]
